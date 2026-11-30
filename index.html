@@ -4520,7 +4520,7 @@ function ghSave(c){let s=JSON.stringify(c);try{localStorage.setItem(GHK,s);}catc
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}})();
 /* ---------- penyimpanan S3-compatible (AWS S3, Cloudflare R2, MinIO, Wasabi, DO Spaces, dll) ---------- */
 const S3K=GHK.replace(/gh$/,'s3');
-function s3Cfg(){let c={};try{c=JSON.parse(localStorage.getItem(S3K)||'{}');}catch(e){}return Object.assign({on:false,endpoint:'',region:'',bucket:'',prefix:'',publicBase:'',style:'path',accessKey:'',secretKey:''},c);}
+function s3Cfg(){let c={};try{c=JSON.parse(localStorage.getItem(S3K)||'{}');}catch(e){}return Object.assign({on:false,endpoint:'',region:'',bucket:'',prefix:'',publicBase:'',style:'path',acl:'public-read',accessKey:'',secretKey:''},c);}
 function s3Save(c){const s=JSON.stringify(c);try{localStorage.setItem(S3K,s);}catch(e){}ghIDB(o=>o.put(s,S3K));}
 (function(){let has=false;try{has=!!JSON.parse(localStorage.getItem(S3K)||'{}').secretKey;}catch(e){}
   ghIDB(o=>{if(has){o.put(localStorage.getItem(S3K),S3K);return;}const g=o.get(S3K);g.onsuccess=()=>{if(g.result){try{localStorage.setItem(S3K,g.result);}catch(e){}try{if(typeof renderForm==='function'&&document.getElementById('ad-form'))renderForm();}catch(e){}}};});})();
@@ -4537,13 +4537,14 @@ function s3Loc(c,key){let ep=String(c.endpoint).trim();if(!/^https?:\/\//i.test(
   return {host:virt?c.bucket+'.'+u.host:u.host,path:virt?'/'+kp:'/'+s3Enc(c.bucket)+'/'+kp,proto:u.protocol,pub:c.publicBase?String(c.publicBase).replace(/\/+$/,'')+'/'+kp:(virt?u.protocol+'//'+c.bucket+'.'+u.host+'/'+kp:u.protocol+'//'+u.host+'/'+s3Enc(c.bucket)+'/'+kp)};}
 async function s3Put(c,key,body,type){
   const L=s3Loc(c,key),region=c.region||'us-east-1',amz=new Date().toISOString().replace(/[:-]|\.\d{3}/g,''),day=amz.slice(0,8),PL='UNSIGNED-PAYLOAD';
-  const canon=`PUT\n${L.path}\n\nhost:${L.host}\nx-amz-content-sha256:${PL}\nx-amz-date:${amz}\n\nhost;x-amz-content-sha256;x-amz-date\n${PL}`;
+  const acl=c.acl||'',HD=[['host',L.host]].concat(acl?[['x-amz-acl',acl]]:[],[['x-amz-content-sha256',PL],['x-amz-date',amz]]),SH=HD.map(x=>x[0]).join(';');
+  const canon=`PUT\n${L.path}\n\n${HD.map(x=>x[0]+':'+x[1]+'\n').join('')}\n${SH}\n${PL}`;
   const scope=`${day}/${region}/s3/aws4_request`,sts=`AWS4-HMAC-SHA256\n${amz}\n${scope}\n${await s3Sha(canon)}`;
   let k=await s3Hmac(s3Te.encode('AWS4'+c.secretKey),day);k=await s3Hmac(k,region);k=await s3Hmac(k,'s3');k=await s3Hmac(k,'aws4_request');
   const sig=s3Hex(await s3Hmac(k,sts));
-  let r;try{r=await fetch(`${L.proto}//${L.host}${L.path}`,{method:'PUT',headers:{'Authorization':`AWS4-HMAC-SHA256 Credential=${c.accessKey}/${scope}, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=${sig}`,'x-amz-date':amz,'x-amz-content-sha256':PL,'Content-Type':type||'application/octet-stream','Cache-Control':'public, max-age=31536000'},body});}
+  let r;try{r=await fetch(`${L.proto}//${L.host}${L.path}`,{method:'PUT',headers:{'Authorization':`AWS4-HMAC-SHA256 Credential=${c.accessKey}/${scope}, SignedHeaders=${SH}, Signature=${sig}`,'x-amz-date':amz,'x-amz-content-sha256':PL,...(acl?{'x-amz-acl':acl}:{}),'Content-Type':type||'application/octet-stream','Cache-Control':'public, max-age=31536000'},body});}
   catch(e){const er=new Error('Tidak bisa terhubung ke S3 — cek endpoint, dan pastikan CORS bucket mengizinkan origin situs ini (PUT, header *)');er.code=0;throw er;}
-  if(!r.ok){const t=await r.text().catch(()=>''),m=(t.match(/<Message>([^<]*)/)||[])[1]||'';const er=new Error(r.status===403?'Access key/secret salah atau tidak punya izin PutObject'+(m?' ('+m+')':''):r.status===404?'Bucket tidak ditemukan (cek nama bucket / endpoint)':'S3 menolak: HTTP '+r.status+(m?' — '+m:''));er.code=r.status;throw er;}
+  if(!r.ok){const t=await r.text().catch(()=>''),m=(t.match(/<Message>([^<]*)/)||[])[1]||'';const er=new Error(/AccessControlListNotSupported|InvalidArgument/.test(t)&&acl?'Bucket menolak ACL — ubah “ACL file” jadi “Tidak kirim” di pengaturan S3':r.status===403?'Access key/secret salah atau tidak punya izin PutObject'+(m?' ('+m+')':''):r.status===404?'Bucket tidak ditemukan (cek nama bucket / endpoint)':'S3 menolak: HTTP '+r.status+(m?' — '+m:''));er.code=r.status;throw er;}
   return L.pub;}
 const s3Pre=c=>(c.prefix?String(c.prefix).replace(/^\/+|\/+$/g,'')+'/':'');
 async function s3Img(dataUrl){const c=s3Cfg(),b=await (await fetch(dataUrl)).blob(),ab=await b.arrayBuffer(),h=(await s3Sha(ab)).slice(0,16),
@@ -4571,6 +4572,7 @@ function s3Form(){const c=s3Cfg(),I=(k,l,ph,pw)=>`<label class="f"><span>${l}</s
     ${I('endpoint','Endpoint','https://s3.ap-southeast-1.amazonaws.com')}${I('region','Region','ap-southeast-1 (R2: auto)')}
     ${I('bucket','Bucket','nama-bucket')}${I('prefix','Folder di bucket (opsional)','slcompanion')}
     ${I('publicBase','URL publik (opsional)','https://cdn.domain.com — kosong = endpoint/bucket')}
+    <label class="f"><span>ACL file upload</span><select data-s3="acl"><option value="public-read" ${c.acl==='public-read'?'selected':''}>public-read (file bisa dibuka publik) — disarankan</option><option value="" ${!c.acl?'selected':''}>Tidak kirim (bucket sudah public)</option></select></label>
     <label class="f"><span>Gaya URL</span><select data-s3="style"><option value="path" ${c.style!=='virtual'?'selected':''}>Path (endpoint/bucket/file) — umum</option><option value="virtual" ${c.style==='virtual'?'selected':''}>Virtual host (bucket.endpoint)</option></select></label>
     ${I('accessKey','Access key','AKIA…')}${I('secretKey','Secret key','••••••••',1)}
     <div class="f full"><div class="ad-btns"><button class="lt" data-act="s3test">Tes koneksi S3</button><button class="lt" data-act="s3mig">Pindahkan gambar yang ada ke S3</button>${c.secretKey?'<button class="lt" data-act="s3forget">Hapus kunci dari browser ini</button>':''}</div>
