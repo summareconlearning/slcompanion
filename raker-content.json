@@ -1,5 +1,5 @@
 {
-  "_v": 1795503356196,
+  "_v": 1795662784115,
   "config": {
     "companionUrl": "",
     "event": "Rapat Kerja 2027",
@@ -7,8 +7,8 @@
     "notifBody": "Ada fitur & materi baru buat kamu. Ketuk untuk buka.",
     "demoUser": "peserta.raker2027",
     "demoPass": "growbeyondlimits",
-    "coverTitle": "Belum tau ada apa yang baru?",
-    "coverSub": "Update fitur & materi terbaru dari tim Summarecon Learning.",
+    "coverTitle": "What's new in Summarecon Learning?",
+    "coverSub": "Sudah tau belum? Yuk Scan dan Explore!",
     "coverCta": "Scan & ikutan",
     "phoneTitle": "Scan aku!",
     "homeTitle": "Halo! Mau lihat yang baru hari ini?",

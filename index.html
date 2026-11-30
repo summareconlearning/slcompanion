@@ -4492,13 +4492,17 @@ function ghCfg(){let c={};try{c=JSON.parse(localStorage.getItem(GHK)||'{}');}cat
   const auto={owner:m?m[1]:'',repo:m?(proj?seg:m[1]+'.github.io'):'',branch:'main',token:'',dir:(m?segs.slice(proj?1:0):[]).join('/')};
   for(const k in c)if(c[k])auto[k]=c[k]; return auto;}
 const ghPath=(c,p)=>(c.dir?String(c.dir).replace(/^\/+|\/+$/g,'')+'/':'')+p;
-function ghSave(c){try{localStorage.setItem(GHK,JSON.stringify(c));}catch(e){}}
+function ghIDB(f){try{const q=indexedDB.open('slraker-gh',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onsuccess=()=>{try{f(q.result.transaction('k','readwrite').objectStore('k'));}catch(e){}};}catch(e){}}
+function ghSave(c){let s=JSON.stringify(c);try{localStorage.setItem(GHK,s);}catch(e){}ghIDB(o=>o.put(s,GHK));try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}}
+(function(){let has=false;try{has=!!JSON.parse(localStorage.getItem(GHK)||'{}').token;}catch(e){}
+  ghIDB(o=>{if(has){o.put(localStorage.getItem(GHK),GHK);return;}const g=o.get(GHK);g.onsuccess=()=>{if(g.result){try{localStorage.setItem(GHK,g.result);}catch(e){}try{if(typeof renderForm==='function'&&document.getElementById('ad-form'))renderForm();}catch(e){}}};});
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}})();
 async function gh(c,path,method='GET',body){
   const r=await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}${path}`,{method,cache:'no-store',
     headers:Object.assign({Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});
   const j=await r.json().catch(()=>({}));
   if(!r.ok){const e=new Error(j.message||('HTTP '+r.status));e.code=r.status;throw e;} return j;}
-function ghErr(e){return e.code===401?'Token salah atau sudah kedaluwarsa':e.code===403?'Token tidak punya izin “Contents: Read and write” untuk repo ini':e.code===404?'Repo/branch tidak ditemukan, atau token tidak diberi akses ke repo ini':(e.code===422||e.code===409)?'Repo baru saja berubah — coba klik lagi':(e.message||'Gagal terhubung ke GitHub');}
+function ghErr(e){return e.code===401?'Token ditolak GitHub (salah, dicabut, atau kedaluwarsa)':e.code===403?'Token tidak punya izin “Contents: Read and write” untuk repo ini':e.code===404?'Repo/branch tidak ditemukan, atau token tidak diberi akses ke repo ini':(e.code===422||e.code===409)?'Repo baru saja berubah — coba klik lagi':(e.message||'Gagal terhubung ke GitHub');}
 async function ghTest(){const c=ghCfg();if(!c.owner||!c.repo||!c.token)return status('Isi owner, repo & token dulu');
   status('Mengecek koneksi…');try{const r=await gh(c,'');const ok=r.permissions&&r.permissions.push;await gh(c,`/git/ref/heads/${encodeURIComponent(c.branch)}`);
     status(ok===false?'Terhubung, tapi token tidak bisa menulis ke repo ini':`✓ Tersambung ke ${c.owner}/${c.repo} (${c.branch})`);}catch(e){status('✗ '+ghErr(e));}}
